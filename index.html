@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>My First Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="card">
+    <img id="avatar" class="avatar" alt="" hidden>
+
+    <h1>Hello, <span id="name">friend</span> 👋</h1>
+    <p id="username" class="muted"></p>
+
+    <p class="muted">This is a real Mini App running inside Telegram.</p>
+
+    <button id="tap" class="tap">Tap me</button>
+
+    <p class="counter">
+      Saved taps: <strong id="count">0</strong>
+    </p>
+
+    <p id="status" class="muted small"></p>
+  </main>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand();
+
+    // ---- Who is using the app (comes from Telegram, verified by the server) ----
+    const user = tg.initDataUnsafe.user || {};
+    document.getElementById('name').textContent = user.first_name || 'friend';
+    if (user.username) {
+      document.getElementById('username').textContent = '@' + user.username;
+    }
+    if (user.photo_url) {
+      const avatar = document.getElementById('avatar');
+      avatar.src = user.photo_url;
+      avatar.hidden = false;
+    }
+
+    const countEl = document.getElementById('count');
+    const statusEl = document.getElementById('status');
+
+    // Works in two modes:
+    //   - Serverless online  -> saves in Telegram's database
+    //   - Serverless offline -> saves in localStorage (still works inside Telegram)
+    const LS_KEY = 'taps:' + (user.id || 'anon');
+
+    function setCount(n) {
+      countEl.textContent = n;
+    }
+
+    function readLocal() {
+      try {
+        return Number(localStorage.getItem(LS_KEY) || 0);
+      } catch {
+        return 0;
+      }
+    }
+
+    function writeLocal(n) {
+      try {
+        localStorage.setItem(LS_KEY, String(n));
+      } catch {}
+    }
+
+    function callServer(input, onDone) {
+      if (!tg.Serverless || !tg.Serverless.call) {
+        onDone && onDone(false);
+        return;
+      }
+      tg.Serverless.call('counter', input, (err, result) => {
+        if (err) {
+          onDone && onDone(false);
+        } else {
+          statusEl.textContent = '';
+          setCount(result.count);
+          writeLocal(result.count);
+          onDone && onDone(true);
+        }
+      });
+    }
+
+    // Load the saved count when the app opens.
+    setCount(readLocal());
+    callServer({ action: 'get' }, (online) => {
+      if (!online) {
+        statusEl.textContent = 'Saved on this device (server not connected).';
+      }
+    });
+
+    // ---- Button ----
+    document.getElementById('tap').addEventListener('click', () => {
+      tg.HapticFeedback && tg.HapticFeedback.impactOccurred('light');
+
+      const next = Number(countEl.textContent) + 1;
+      setCount(next);
+      writeLocal(next);
+
+      callServer({ action: 'inc' }, (online) => {
+        if (!online) {
+          statusEl.textContent = 'Saved on this device (server not connected).';
+        }
+      });
+    });
+  </script>
+</body>
+</html>
